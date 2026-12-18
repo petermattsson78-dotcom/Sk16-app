@@ -163,13 +163,6 @@
             st ? btn("Ny kontroll för uppdraget", function () { freshPart(p); }) : null)));
       });
 
-      // låsta utrymmen (gemensam lista)
-      var lastN = (readJSON("skyddsrum-last-v1") || []).length;
-      wrap.appendChild(h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderLeft: "4px solid #ef4444", borderRadius: "12px", padding: "12px", marginBottom: "10px", display: "flex", alignItems: "center", gap: "10px" } },
-        h("div", { text: "🔒", style: { fontSize: "24px" } }),
-        h("div", { style: { flex: "1" } }, h("div", { text: "Låsta utrymmen (" + lastN + ")", style: { fontSize: "15px", fontWeight: "800", color: "#f8fafc" } }), h("div", { text: "Förråd och skyddsrum vi inte kommer åt – samlad lista", style: { fontSize: "12px", color: C.mut } })),
-        h("button", { type: "button", text: "Öppna", onclick: function () { pushTo(partById.sk16forsyn); location.href = "forsyn/#last"; }, style: { background: "#ef4444", color: "#fff", border: "none", borderRadius: "8px", padding: "10px 14px", fontSize: "14px", fontWeight: "700", cursor: "pointer" } })));
-
       // mina kontroller
       wrap.appendChild(label("MINA KONTROLLER (" + slots.length + ")"));
       if (!slots.length) wrap.appendChild(h("div", { text: "Inga sparade kontroller ännu. Spara en kontroll med 📁 inne i respektive del, så syns den här.", style: { fontSize: "13px", color: C.mut, marginBottom: "10px", lineHeight: "1.4" } }));
