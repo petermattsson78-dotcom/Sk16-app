@@ -1,6 +1,6 @@
 // Offline-stöd: allt som behövs läggs i cachen vid första besöket.
 // Höj versionsnumret när du laddar upp en ny version av appen.
-const CACHE = "sk16egen-v6";
+const CACHE = "sk16egen-v7";
 const PREFIX = "sk16egen-";
 const FILES = ["./", "./index.html", "./app.js", "./kontroller.js", "./hem.js", "../preview.js", "../pdf.worker.js", "./icon-192.png", "./icon-512.png"];
 
