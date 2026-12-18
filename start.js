@@ -121,6 +121,75 @@
   function fmt(ts) { return ts ? new Date(ts).toLocaleString("sv-SE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; }
   function label(t) { return h("div", { text: t, style: { fontSize: "10px", letterSpacing: "1.5px", color: C.mut, margin: "18px 0 8px", fontWeight: "700" } }); }
 
+
+  // ---------- skyddsrumsregistret (MCF:s öppna data, inbyggd kopia) ----------
+  var REG = null, regLoading = null, regDate = "";
+  function loadReg() {
+    if (REG) return Promise.resolve(REG);
+    if (!regLoading) regLoading = fetch("skyddsrum-register.json").then(function (r) { if (!r.ok) throw new Error("Registret kunde inte läsas"); return r.json(); })
+      .then(function (j) { REG = j.r; regDate = j.d; return REG; }).catch(function (e) { regLoading = null; throw e; });
+    return regLoading;
+  }
+  function norm(q) { return String(q || "").toLowerCase().replace(/\s+/g, " ").trim(); }
+  function searchReg(q) {
+    q = norm(q); if (q.length < 2) return [];
+    var out = [], digits = q.replace(/[^0-9]/g, ""), isNr = /^[0-9\-\s]+$/.test(q) && digits.length >= 2;
+    for (var i = 0; i < REG.length && out.length < 30; i++) {
+      var r = REG[i];
+      if (isNr ? r[0].replace("-", "").indexOf(digits) === 0 : r[1].toLowerCase().indexOf(q) !== -1) out.push(r);
+    }
+    return out;
+  }
+  function nearReg(lat, lon) {
+    var k = Math.cos(lat * Math.PI / 180), best = [];
+    for (var i = 0; i < REG.length; i++) {
+      var r = REG[i], dy = (r[3] - lat) * 111320, dx = (r[4] - lon) * 111320 * k, d = Math.sqrt(dx * dx + dy * dy);
+      if (best.length < 10 || d < best[best.length - 1][1]) { best.push([r, d]); best.sort(function (a, b) { return a[1] - b[1]; }); if (best.length > 10) best.pop(); }
+    }
+    return best;
+  }
+  function pickReg(r) {
+    shared.f.skyddsrumsnr = r[0]; shared.f.fastighet = r[1]; shared.f.platser = String(r[2]); shared.ts = Date.now(); saveShared(shared);
+    msg = "✅ Hämtade " + r[0] + " – " + r[1] + " (" + r[2] + " platser) ur skyddsrumsregistret. Kontrollera mot verkligheten.";
+    render(); window.scrollTo(0, 0);
+  }
+  function regRow(r, dist) {
+    var note = (r[5] & 1 ? " · ⚠️ tillfälligt begränsat" : "") + (r[5] & 2 ? " · specialvariant" : "");
+    return h("button", { type: "button", onclick: function () { pickReg(r); }, style: { display: "block", width: "100%", textAlign: "left", background: C.bg, border: "1px solid " + C.brd, borderRadius: "8px", padding: "9px 10px", marginTop: "6px", color: C.txt, cursor: "pointer", fontSize: "13px" } },
+      h("div", { text: r[0] + "  ·  " + r[1], style: { fontWeight: "700" } }),
+      h("div", { text: r[2] + " platser" + (dist != null ? " · " + (dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(1).replace(".", ",") + " km") : "") + note, style: { fontSize: "11px", color: C.mut, marginTop: "2px" } }));
+  }
+  function registerBox() {
+    var res = h("div", {}), info = h("div", { style: { fontSize: "11px", color: C.mut, marginTop: "6px", lineHeight: "1.4" } });
+    function say(t) { info.textContent = t; }
+    var inp = h("input", { type: "search", placeholder: "Skyddsrumsnr (t.ex. 100001) eller fastighet (t.ex. Sundin 20)", autocomplete: "off",
+      style: { width: "100%", background: C.bg, border: "1px solid " + C.brd, borderRadius: "6px", color: C.txt, padding: "10px", outline: "none" },
+      oninput: function () {
+        var q = inp.value; res.innerHTML = "";
+        if (norm(q).length < 2) { say(""); return; }
+        say("Läser in registret…");
+        loadReg().then(function () {
+          if (inp.value !== q) return;
+          var l = searchReg(q); res.innerHTML = "";
+          l.forEach(function (r) { res.appendChild(regRow(r)); });
+          say(l.length ? (l.length >= 30 ? "Visar de 30 första – skriv mer för att begränsa. " : l.length + " träffar. ") + "Tryck på rätt skyddsrum för att fylla i uppdraget." : "Inga träffar.");
+        }, function () { say("⚠️ Registret kunde inte läsas in."); });
+      } });
+    var near = h("button", { type: "button", text: "📍 Nära mig", onclick: function () {
+      if (!navigator.geolocation) { say("⚠️ Telefonen ger ingen position."); return; }
+      say("Hämtar position…"); res.innerHTML = "";
+      Promise.all([loadReg(), new Promise(function (ok, no) { navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000 }); })]).then(function (a) {
+        var p = a[1].coords, l = nearReg(p.latitude, p.longitude); res.innerHTML = "";
+        l.forEach(function (x) { res.appendChild(regRow(x[0], x[1])); });
+        say("De 10 närmaste skyddsrummen. Tryck på rätt för att fylla i uppdraget.");
+      }, function () { say("⚠️ Fick ingen position. Tillåt plats för appen, eller sök på nummer/fastighet."); });
+    }, style: { marginTop: "8px", background: "#1a3050", color: "#cbd5e1", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } });
+    return h("div", { style: { marginBottom: "12px", paddingBottom: "12px", borderBottom: "1px solid " + C.brd } },
+      h("div", { text: "🔎 SÖK I SKYDDSRUMSREGISTRET", style: { fontSize: "10px", letterSpacing: "1.5px", color: C.amb, fontWeight: "700", marginBottom: "6px" } }),
+      inp, near, info, res,
+      h("div", { text: "MCF:s öppna data, hämtad 2026-12-17. Ger skyddsrumsnummer, fastighet och antal platser. Adress och ägare finns inte i registret.", style: { fontSize: "10px", color: C.mut, marginTop: "8px", lineHeight: "1.4" } }));
+  }
+
   var msg = "", root = document.getElementById("root");
 
   function render() {
@@ -134,6 +203,7 @@
       // uppdrag
       wrap.appendChild(label("UPPDRAG"));
       var card = h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderRadius: "12px", padding: "12px" } });
+      card.appendChild(registerBox());
       var grid = h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" } });
       FIELDS.forEach(function (f) {
         var full = f[0] === "adress" || f[0] === "uppdrag" || f[0] === "kontakt";

@@ -1,9 +1,9 @@
 // Offline-stöd för hela appen (startsida + alla delar). Höj versionsnumret vid ny version.
-const CACHE = "start-v9";
+const CACHE = "start-v10";
 const PREFIX = "start-";
 const SUB = ["protokoll", "service", "egenkontroll", "forsyn"];
 const SUBFILES = ["", "index.html", "app.js", "kontroller.js", "hem.js", "icon-192.png"];
-const FILES = ["./", "./index.html", "./start.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./preview.js", "./pdf.worker.js"]
+const FILES = ["./", "./index.html", "./start.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./preview.js", "./pdf.worker.js", "./skyddsrum-register.json"]
   .concat(SUB.reduce((a, d) => a.concat(SUBFILES.map((f) => "./" + d + "/" + f)), []));
 
 self.addEventListener("install", (e) => {
