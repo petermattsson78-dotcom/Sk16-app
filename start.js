@@ -149,9 +149,25 @@
     return best;
   }
   function pickReg(r) {
-    shared.f.skyddsrumsnr = r[0]; shared.f.fastighet = r[1]; shared.f.platser = String(r[2]); shared.ts = Date.now(); saveShared(shared);
+    shared.f.skyddsrumsnr = r[0]; shared.f.fastighet = r[1]; shared.f.platser = String(r[2]); shared.lat = r[3]; shared.lon = r[4]; shared.ts = Date.now(); saveShared(shared);
     msg = "✅ Hämtade " + r[0] + " – " + r[1] + " (" + r[2] + " platser) ur skyddsrumsregistret. Kontrollera mot verkligheten.";
     render(); window.scrollTo(0, 0);
+  }
+
+  function fetchAddr() {
+    if (shared.lat == null) return;
+    msg = "Hämtar adress…"; render();
+    fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=sv&lat=" + shared.lat + "&lon=" + shared.lon)
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(function (j) {
+        var a = (j && j.address) || {}, road = a.road || a.pedestrian || a.footway || a.path || "", nr = a.house_number || "";
+        var city = a.city || a.town || a.village || a.suburb || a.municipality || "";
+        var adr = (road + (nr ? " " + nr : "")).trim(), pn = ((a.postcode || "") + " " + city).trim();
+        if (!adr && !pn) throw new Error();
+        if (adr) shared.f.adress = adr; if (pn) shared.f.postnr = pn; shared.ts = Date.now(); saveShared(shared);
+        msg = "✅ Närmaste adress: " + adr + (pn ? ", " + pn : "") + ". Det är närmaste adress till skyddsrummets punkt – kontrollera på plats.";
+        render();
+      }, function () { msg = "⚠️ Kunde inte hämta adress. Kontrollera nätet och försök igen, eller fyll i själv."; render(); });
   }
   function regRow(r, dist) {
     var note = (r[5] & 1 ? " · ⚠️ tillfälligt begränsat" : "") + (r[5] & 2 ? " · specialvariant" : "");
@@ -186,7 +202,7 @@
     }, style: { marginTop: "8px", background: "#1a3050", color: "#cbd5e1", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } });
     return h("div", { style: { marginBottom: "12px", paddingBottom: "12px", borderBottom: "1px solid " + C.brd } },
       h("div", { text: "🔎 SÖK I SKYDDSRUMSREGISTRET", style: { fontSize: "10px", letterSpacing: "1.5px", color: C.amb, fontWeight: "700", marginBottom: "6px" } }),
-      inp, near, info, res,
+      inp, near, shared.lat != null && shared.f.skyddsrumsnr ? h("button", { type: "button", text: "🏠 Hämta adress för " + shared.f.skyddsrumsnr + " (kräver nät)", onclick: fetchAddr, style: { marginTop: "8px", marginLeft: "8px", background: "#1a3050", color: "#cbd5e1", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } }) : null, info, res,
       h("div", { text: "MCF:s öppna data, hämtad 2026-12-17. Ger skyddsrumsnummer, fastighet och antal platser. Adress och ägare finns inte i registret.", style: { fontSize: "10px", color: C.mut, marginTop: "8px", lineHeight: "1.4" } }));
   }
 
