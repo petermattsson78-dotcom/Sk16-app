@@ -19,6 +19,8 @@
       keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag"], defaults: function () { return { datum: today() }; } },
     { id: "sk16egen", dir: "egenkontroll/", key: "sk16egen-state-v1", title: "Egenkontroll", sub: "Åtgärdat / kvarstående, signatur, utrustning", icon: "✅", col: "#3b82f6",
       keys: ["skyddsrumsnr", "adress", "fastighet", "kund", "kontakt", "uppdrag", "platser"], defaults: function () { return { utfort: today(), samman: today() }; } }
+    ,{ id: "sk16forsyn", dir: "forsyn/", key: "sk16forsyn-state-v1", title: "Försyn & avvikelser", sub: "Försyn, avvikelserapport med foto, låsta utrymmen", icon: "🔍", col: "#a855f7",
+      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag", "platser"], defaults: function () { return { datum: today() }; } }
   ];
   var partById = {}; PARTS.forEach(function (p) { partById[p.id] = p; });
 
@@ -160,6 +162,13 @@
             btn(st ? "Fortsätt" : "Öppna", function () { openPart(p); }, "pri", p.col),
             st ? btn("Ny kontroll för uppdraget", function () { freshPart(p); }) : null)));
       });
+
+      // låsta utrymmen (gemensam lista)
+      var lastN = (readJSON("skyddsrum-last-v1") || []).length;
+      wrap.appendChild(h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderLeft: "4px solid #ef4444", borderRadius: "12px", padding: "12px", marginBottom: "10px", display: "flex", alignItems: "center", gap: "10px" } },
+        h("div", { text: "🔒", style: { fontSize: "24px" } }),
+        h("div", { style: { flex: "1" } }, h("div", { text: "Låsta utrymmen (" + lastN + ")", style: { fontSize: "15px", fontWeight: "800", color: "#f8fafc" } }), h("div", { text: "Förråd och skyddsrum vi inte kommer åt – samlad lista", style: { fontSize: "12px", color: C.mut } })),
+        h("button", { type: "button", text: "Öppna", onclick: function () { pushTo(partById.sk16forsyn); location.href = "forsyn/#last"; }, style: { background: "#ef4444", color: "#fff", border: "none", borderRadius: "8px", padding: "10px 14px", fontSize: "14px", fontWeight: "700", cursor: "pointer" } })));
 
       // mina kontroller
       wrap.appendChild(label("MINA KONTROLLER (" + slots.length + ")"));
