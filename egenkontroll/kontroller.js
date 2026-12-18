@@ -12,11 +12,15 @@
   var ACTIVE = CFG.id + "-aktiv-kontroll";
 
   // Under byte av kontroll får appens egen autospar inte skriva över det vi lägger in.
-  P.setItem = function (k, v) { if (locked && k === CFG.stateKey) return; return origSet.call(this, k, v); };
+  // Låsta utrymmen: varje del och varje kontroll har sin egen lista (appens kod använder nyckeln "skyddsrum-last-v1").
+  var LASTKEY = "skyddsrum-last-" + CFG.id;
+  function mapKey(k) { return k === "skyddsrum-last-v1" ? LASTKEY : k; }
+  P.getItem = function (k) { return origGet.call(this, mapKey(k)); };
+  P.setItem = function (k, v) { if (locked && k === CFG.stateKey) return; return origSet.call(this, mapKey(k), v); };
   // "Ny kontroll" i appen (rensa allt) kopplar loss den aktiva sparade kontrollen.
   P.removeItem = function (k) {
-    if (k === CFG.stateKey) { if (locked) return; try { origRemove.call(LS, ACTIVE); } catch (e) {} }
-    return origRemove.call(this, k);
+    if (k === CFG.stateKey) { if (locked) return; try { origRemove.call(LS, ACTIVE); origRemove.call(LS, LASTKEY); } catch (e) {} }
+    return origRemove.call(this, mapKey(k));
   };
 
   var C = { bg: "#060e1a", card: "#0c1a2e", brd: "#1a3050", amb: "#f59e0b", txt: "#e2e8f0", mut: "#64748b" };
@@ -95,7 +99,7 @@
   // ---------- åtgärder ----------
   function snapshot() { // nuvarande kontroll som { state, photos }
     flush();
-    return getPhotos().then(function (photos) { return { state: origGet.call(LS, CFG.stateKey), photos: photos }; });
+    return getPhotos().then(function (photos) { return { state: origGet.call(LS, CFG.stateKey), photos: photos, last: origGet.call(LS, LASTKEY) }; });
   }
   function nonEmpty(s) {
     var st = null; try { st = s.state ? JSON.parse(s.state) : null; } catch (e) {}
@@ -106,7 +110,7 @@
       if (!s.state) throw new Error("Det finns ingen pågående kontroll att spara.");
       var id = origGet.call(LS, ACTIVE) || uid();
       var st = JSON.parse(s.state);
-      var meta = { id: id, name: name || titleOf(st), updated: Date.now(), state: s.state, nPhotos: s.photos.length };
+      var meta = { id: id, name: name || titleOf(st), updated: Date.now(), state: s.state, last: s.last || null, nPhotos: s.photos.length };
       return putSlot(meta, s.photos).then(function () { origSet.call(LS, ACTIVE, id); return meta; });
     });
   }
@@ -117,15 +121,16 @@
       var st = JSON.parse(s.state);
       return getSlot(id).then(function (old) {
         var name = (old.meta && old.meta.name) || titleOf(st);
-        var meta = { id: id, name: name, updated: Date.now(), state: s.state, nPhotos: s.photos.length };
+        var meta = { id: id, name: name, updated: Date.now(), state: s.state, last: s.last || null, nPhotos: s.photos.length };
         return putSlot(meta, s.photos).then(function () { return meta; });
       });
     });
   }
-  function applyAndReload(state, photos, activeId) {
+  function applyAndReload(state, photos, activeId, last) {
     locked = true;
     return setPhotos(photos).then(function () {
       if (state) origSet.call(LS, CFG.stateKey, state); else origRemove.call(LS, CFG.stateKey);
+      if (last) origSet.call(LS, LASTKEY, last); else origRemove.call(LS, LASTKEY);
       if (activeId) origSet.call(LS, ACTIVE, activeId); else origRemove.call(LS, ACTIVE);
       location.reload();
     });
@@ -133,14 +138,14 @@
   function openSlot(id) {
     return saveCurrentIfUsed().then(function () { return getSlot(id); }).then(function (r) {
       if (!r.meta) throw new Error("Kontrollen hittades inte.");
-      return applyAndReload(r.meta.state, r.photos, id);
+      return applyAndReload(r.meta.state, r.photos, id, r.meta.last);
     });
   }
   function newControl() {
     return saveCurrentIfUsed().then(function () { return applyAndReload(null, [], null); });
   }
-  function buildFile(name, state, photos) {
-    var obj = { format: "kontroll", app: CFG.id, v: 1, name: name, exported: new Date().toISOString(), state: state, photos: photos };
+  function buildFile(name, state, photos, last) {
+    var obj = { format: "kontroll", app: CFG.id, v: 1, name: name, exported: new Date().toISOString(), state: state, last: last || null, photos: photos };
     var blob = new Blob([JSON.stringify(obj)], { type: "application/json" });
     return { blob: blob, name: safeName(name) + ".json" };
   }
@@ -149,7 +154,7 @@
       var o; try { o = JSON.parse(txt); } catch (e) { throw new Error("Filen kunde inte läsas. Är det en kontrollfil?"); }
       if (!o || o.format !== "kontroll") throw new Error("Det här är inte en kontrollfil från någon av apparna.");
       if (o.app !== CFG.id) throw new Error("Filen kommer från en annan app (" + o.app + "). Öppna den i rätt app.");
-      var meta = { id: uid(), name: o.name || "Importerad kontroll", updated: Date.now(), state: o.state, nPhotos: (o.photos || []).length };
+      var meta = { id: uid(), name: o.name || "Importerad kontroll", updated: Date.now(), state: o.state, last: o.last || null, nPhotos: (o.photos || []).length };
       return putSlot(meta, o.photos || []).then(function () { return meta; });
     });
   }
@@ -184,7 +189,7 @@
   function prepareShare(title, getter) {
     run("Förbereder fil…", function () {
       return getter().then(function (d) {
-        var f = buildFile(title, d.state, d.photos);
+        var f = buildFile(title, d.state, d.photos, d.last);
         shareBox = { file: f, size: f.blob.size };
       });
     });
