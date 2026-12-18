@@ -286,6 +286,21 @@
     render();
   }
 
+  // ---------- start från startsidan (öppna sparad / ny kontroll för uppdraget) ----------
+  (function boot() {
+    var raw = origGet.call(LS, CFG.id + "-start");
+    if (!raw) return;
+    origRemove.call(LS, CFG.id + "-start");
+    var p; try { p = JSON.parse(raw); } catch (e) { return; }
+    if (!p) return;
+    if (p.open) { locked = true; openSlot(p.open).catch(function () { locked = false; }); return; }
+    if (p.fresh) {
+      locked = true;
+      saveCurrentIfUsed().then(function () { return applyAndReload(JSON.stringify({ fields: p.fields || {} }), [], null); })
+        .catch(function () { locked = false; });
+    }
+  })();
+
   function addButton() {
     if (document.getElementById("kontroll-fab")) return;
     var b = h("button", { id: "kontroll-fab", type: "button", title: "Mina kontroller", "aria-label": "Mina kontroller", text: "📁", onclick: open,

@@ -1,8 +1,10 @@
-// Offline-stöd: allt som behövs läggs i cachen vid första besöket.
-// Höj versionsnumret när du laddar upp en ny version av appen.
-const CACHE = "sk16-v8";
-const PREFIX = "sk16-v";
-const FILES = ["./", "./index.html", "./app.js", "./kontroller.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+// Offline-stöd för hela appen (startsida + alla delar). Höj versionsnumret vid ny version.
+const CACHE = "start-v2";
+const PREFIX = "start-";
+const SUB = ["protokoll", "service", "egenkontroll"];
+const SUBFILES = ["", "index.html", "app.js", "kontroller.js", "hem.js", "icon-192.png"];
+const FILES = ["./", "./index.html", "./start.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"]
+  .concat(SUB.reduce((a, d) => a.concat(SUBFILES.map((f) => "./" + d + "/" + f)), []));
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -12,7 +14,6 @@ self.addEventListener("activate", (e) => {
     caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
-// Cache först (snabbt och fungerar utan nät), uppdatera i bakgrunden när nät finns.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;

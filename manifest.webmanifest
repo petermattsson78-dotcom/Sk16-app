@@ -1,7 +1,7 @@
 {
-  "name": "SK16 Skyddsrumskontroll",
-  "short_name": "SK16",
-  "description": "Besiktningsprotokoll för skyddsrumskontroll enligt SK 16 (MCF)",
+  "name": "Skyddsrumsspecialisten – fältappar",
+  "short_name": "Skyddsrum",
+  "description": "Besiktningsprotokoll, serviceprotokoll och egenkontroll i en app",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
