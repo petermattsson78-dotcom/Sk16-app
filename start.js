@@ -206,7 +206,7 @@
       h("div", { text: "MCF:s öppna data, hämtad 2026-12-17. Ger skyddsrumsnummer, fastighet och antal platser. Adress och ägare finns inte i registret.", style: { fontSize: "10px", color: C.mut, marginTop: "8px", lineHeight: "1.4" } }));
   }
 
-  var msg = "", root = document.getElementById("root");
+  var msg = "", showFiles = false, root = document.getElementById("root");
 
   function render() {
     allSlots().then(function (slots) {
@@ -249,11 +249,12 @@
             st ? btn("Ny kontroll för uppdraget", function () { freshPart(p); }) : null)));
       });
 
-      // mina kontroller
-      wrap.appendChild(label("MINA KONTROLLER (" + slots.length + ")"));
-      if (!slots.length) wrap.appendChild(h("div", { text: "Inga sparade kontroller ännu. Spara en kontroll med 📁 inne i respektive del, så syns den här.", style: { fontSize: "13px", color: C.mut, marginBottom: "10px", lineHeight: "1.4" } }));
+      // mina kontroller (visas i panel via 📁-knappen)
+      var panel = h("div", {});
+      panel.appendChild(label("MINA KONTROLLER (" + slots.length + ")"));
+      if (!slots.length) panel.appendChild(h("div", { text: "Inga sparade kontroller ännu. Spara en kontroll med 📁 inne i respektive del, så syns den här.", style: { fontSize: "13px", color: C.mut, marginBottom: "10px", lineHeight: "1.4" } }));
       slots.forEach(function (x) {
-        wrap.appendChild(h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderLeft: "4px solid " + x.p.col, borderRadius: "10px", padding: "11px 12px", marginBottom: "8px", display: "flex", alignItems: "center", gap: "10px" } },
+        panel.appendChild(h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderLeft: "4px solid " + x.p.col, borderRadius: "10px", padding: "11px 12px", marginBottom: "8px", display: "flex", alignItems: "center", gap: "10px" } },
           h("div", { style: { flex: "1", minWidth: "0" } },
             h("div", { text: x.s.name, style: { fontSize: "14px", fontWeight: "700", color: C.txt, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
             h("div", { text: x.p.title + " · " + fmt(x.s.updated) + " · " + (x.s.nPhotos || 0) + " foton", style: { fontSize: "11px", color: C.mut } })),
@@ -262,12 +263,24 @@
       var fileIn = h("input", { type: "file", style: { display: "none" }, onchange: function (e) {
         var f = e.target.files && e.target.files[0]; e.target.value = "";
         if (!f) return;
-        importFile(f).then(function (r) { msg = "✅ \"" + r.meta.name + "\" (" + r.p.title + ") ligger nu i listan. Tryck Öppna för att fortsätta."; render(); },
-          function (er) { msg = "⚠️ " + (er && er.message ? er.message : er); render(); });
+        importFile(f).then(function (r) { msg = "✅ \"" + r.meta.name + "\" (" + r.p.title + ") ligger nu i listan. Tryck på 📁 och sedan Öppna för att fortsätta."; showFiles = false; render(); },
+          function (er) { msg = "⚠️ " + (er && er.message ? er.message : er); showFiles = false; render(); });
       } });
-      wrap.appendChild(h("div", { style: { display: "flex", gap: "8px", marginTop: "4px" } }, btn("📥 Öppna kontroll från fil", function () { fileIn.click(); })));
-      wrap.appendChild(fileIn);
-      wrap.appendChild(h("div", { text: "Kontrollerna sparas på den här telefonen. Dela en kontroll med 📁 → 📤 Dela inne i delen. Allt fungerar utan nät.", style: { fontSize: "12px", color: C.mut, marginTop: "14px", lineHeight: "1.5" } }));
+      panel.appendChild(h("div", { style: { display: "flex", gap: "8px", marginTop: "4px" } }, btn("📥 Öppna kontroll från fil", function () { fileIn.click(); })));
+      panel.appendChild(fileIn);
+      panel.appendChild(h("div", { text: "Kontrollerna sparas på den här telefonen. Dela en kontroll med 📁 → 📤 Dela inne i delen. Allt fungerar utan nät.", style: { fontSize: "12px", color: C.mut, marginTop: "14px", lineHeight: "1.5" } }));
+      var fab = h("button", { type: "button", title: "Mina kontroller", "aria-label": "Mina kontroller", onclick: function () { showFiles = true; render(); },
+        style: { position: "fixed", right: "14px", bottom: "calc(18px + env(safe-area-inset-bottom))", width: "56px", height: "56px", borderRadius: "28px", background: C.card, border: "2px solid " + C.amb, color: C.txt, fontSize: "24px", zIndex: "150", cursor: "pointer", boxShadow: "0 2px 12px #000a" } }, "📁",
+        slots.length ? h("span", { text: String(slots.length), style: { position: "absolute", top: "-6px", right: "-4px", background: C.amb, color: C.bg, borderRadius: "10px", fontSize: "12px", fontWeight: "800", padding: "1px 6px" } }) : null);
+      wrap.appendChild(fab);
+      if (showFiles) {
+        var ov = h("div", { id: "files-ov", onclick: function (e) { if (e.target === ov) { showFiles = false; render(); } }, style: { position: "fixed", inset: "0", background: "#000b", zIndex: "400", display: "flex", alignItems: "flex-end", justifyContent: "center" } },
+          h("div", { style: { width: "100%", maxWidth: "680px", maxHeight: "85vh", overflowY: "auto", background: C.bg, borderTop: "2px solid " + C.amb, borderRadius: "16px 16px 0 0", padding: "6px 14px calc(20px + env(safe-area-inset-bottom))" } },
+            h("div", { style: { display: "flex", justifyContent: "flex-end", paddingTop: "6px" } }, h("button", { type: "button", text: "Stäng ✕", onclick: function () { showFiles = false; render(); }, style: { background: "none", border: "none", color: C.mut, fontSize: "14px", fontWeight: "700", cursor: "pointer", padding: "8px" } })),
+            panel));
+        wrap.appendChild(ov);
+      }
+      var old = document.getElementById("files-ov"); if (old) old.remove();
       root.innerHTML = ""; root.appendChild(wrap);
     });
   }
