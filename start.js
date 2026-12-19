@@ -95,6 +95,15 @@
       }).then(function (m) { return { meta: m, p: p }; });
     });
   }
+  function delSlot(p, id) {
+    return idb(p.id + "-kontroller").then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction(["slots", "slotphotos"], "readwrite");
+        tx.objectStore("slots").delete(id); tx.objectStore("slotphotos").delete(id);
+        tx.oncomplete = function () { res(); }; tx.onerror = tx.onabort = function () { rej(tx.error); };
+      });
+    }).then(function () { try { if (LS.getItem(p.id + "-aktiv-kontroll") === id) LS.removeItem(p.id + "-aktiv-kontroll"); } catch (e) {} });
+  }
   function openSlot(p, id) {
     var st = stateOf(p);
     if (st && !window.confirm("Öppna kontrollen i " + p.title.toLowerCase() + "? Den pågående kontrollen där sparas först i listan.")) return;
@@ -251,6 +260,7 @@
 
       // mina kontroller (visas i panel via 📁-knappen)
       var panel = h("div", {});
+      if (showFiles && msg) panel.appendChild(h("div", { text: msg, style: { fontSize: "13px", margin: "6px 0 0", color: msg.indexOf("⚠️") === 0 ? "#fca5a5" : "#86efac", lineHeight: "1.4" } }));
       panel.appendChild(label("MINA KONTROLLER (" + slots.length + ")"));
       if (!slots.length) panel.appendChild(h("div", { text: "Inga sparade kontroller ännu. Spara en kontroll med 📁 inne i respektive del, så syns den här.", style: { fontSize: "13px", color: C.mut, marginBottom: "10px", lineHeight: "1.4" } }));
       slots.forEach(function (x) {
@@ -258,7 +268,11 @@
           h("div", { style: { flex: "1", minWidth: "0" } },
             h("div", { text: x.s.name, style: { fontSize: "14px", fontWeight: "700", color: C.txt, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
             h("div", { text: x.p.title + " · " + fmt(x.s.updated) + " · " + (x.s.nPhotos || 0) + " foton", style: { fontSize: "11px", color: C.mut } })),
-          h("button", { type: "button", text: "Öppna", onclick: function () { openSlot(x.p, x.s.id); }, style: { background: x.p.col, color: C.bg, border: "none", borderRadius: "8px", padding: "10px 14px", fontSize: "14px", fontWeight: "700", cursor: "pointer" } })));
+          h("button", { type: "button", text: "Öppna", onclick: function () { openSlot(x.p, x.s.id); }, style: { background: x.p.col, color: C.bg, border: "none", borderRadius: "8px", padding: "10px 14px", fontSize: "14px", fontWeight: "700", cursor: "pointer" } }),
+          h("button", { type: "button", text: "🗑", title: "Ta bort", "aria-label": "Ta bort", onclick: function () {
+            if (!window.confirm("Ta bort \"" + x.s.name + "\" (" + x.p.title + ") från listan? Fotona i den sparade kontrollen tas också bort. Det går inte att ångra.")) return;
+            delSlot(x.p, x.s.id).then(function () { msg = "🗑 Kontrollen är borttagen."; render(); }, function () { msg = "⚠️ Kunde inte ta bort kontrollen."; render(); });
+          }, style: { background: "#3b1219", color: "#fca5a5", border: "1px solid #7f1d1d", borderRadius: "8px", padding: "10px 12px", fontSize: "16px", cursor: "pointer" } })));
       });
       var fileIn = h("input", { type: "file", style: { display: "none" }, onchange: function (e) {
         var f = e.target.files && e.target.files[0]; e.target.value = "";
