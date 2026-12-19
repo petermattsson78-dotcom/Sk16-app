@@ -2,7 +2,7 @@
 (function () {
   var LS = window.localStorage;
   var SHARED_KEY = "skyddsrum-uppdrag-v1";
-  var C = { bg: "#060e1a", card: "#0c1a2e", brd: "#1a3050", amb: "#f59e0b", txt: "#e2e8f0", mut: "#64748b" };
+  var C = { bg: "#17132b", card: "#231d40", brd: "#3b325f", amb: "#f59e0b", txt: "#efedf7", mut: "#9c96ba" };
   var today = function () { return new Date().toLocaleDateString("sv-SE"); };
 
   var FIELDS = [
@@ -126,7 +126,7 @@
   }
   function btn(text, onclick, kind, col) {
     var pri = kind === "pri";
-    return h("button", { type: "button", text: text, onclick: onclick, style: { background: pri ? (col || C.amb) : "#1a3050", color: pri ? C.bg : "#cbd5e1", border: "none", borderRadius: "8px", padding: "12px 12px", fontSize: "14px", fontWeight: "700", cursor: "pointer", flex: "1" } });
+    return h("button", { type: "button", text: text, onclick: onclick, style: { background: pri ? (col || C.amb) : "#3b325f", color: pri ? C.bg : "#e4e1f0", border: "none", borderRadius: "8px", padding: "12px 12px", fontSize: "14px", fontWeight: "700", cursor: "pointer", flex: "1" } });
   }
   function fmt(ts) { return ts ? new Date(ts).toLocaleString("sv-SE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; }
   function label(t) { return h("div", { text: t, style: { fontSize: "10px", letterSpacing: "1.5px", color: C.mut, margin: "18px 0 8px", fontWeight: "700" } }); }
@@ -209,10 +209,10 @@
         l.forEach(function (x) { res.appendChild(regRow(x[0], x[1])); });
         say("De 10 närmaste skyddsrummen. Tryck på rätt för att fylla i uppdraget.");
       }, function () { say("⚠️ Fick ingen position. Tillåt plats för appen, eller sök på nummer/fastighet."); });
-    }, style: { marginTop: "8px", background: "#1a3050", color: "#cbd5e1", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } });
+    }, style: { marginTop: "8px", background: "#3b325f", color: "#e4e1f0", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } });
     return h("div", { style: { marginBottom: "12px", paddingBottom: "12px", borderBottom: "1px solid " + C.brd } },
       h("div", { text: "🔎 SÖK I SKYDDSRUMSREGISTRET", style: { fontSize: "10px", letterSpacing: "1.5px", color: C.amb, fontWeight: "700", marginBottom: "6px" } }),
-      inp, near, shared.lat != null && shared.f.skyddsrumsnr ? h("button", { type: "button", text: "🏠 Hämta adress för " + shared.f.skyddsrumsnr + " (kräver nät)", onclick: fetchAddr, style: { marginTop: "8px", marginLeft: "8px", background: "#1a3050", color: "#cbd5e1", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } }) : null, info, res,
+      inp, near, shared.lat != null && shared.f.skyddsrumsnr ? h("button", { type: "button", text: "🏠 Hämta adress för " + shared.f.skyddsrumsnr + " (kräver nät)", onclick: fetchAddr, style: { marginTop: "8px", marginLeft: "8px", background: "#3b325f", color: "#e4e1f0", border: "none", borderRadius: "8px", padding: "9px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer" } }) : null, info, res,
       h("div", { text: "MCF:s öppna data, hämtad 2026-12-17. Ger skyddsrumsnummer, fastighet och antal platser. Adress och ägare finns inte i registret.", style: { fontSize: "10px", color: C.mut, marginTop: "8px", lineHeight: "1.4" } }));
   }
 
