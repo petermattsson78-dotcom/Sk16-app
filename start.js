@@ -221,7 +221,7 @@
   function render() {
     allSlots().then(function (slots) {
       var wrap = h("div", { style: { maxWidth: "680px", margin: "0 auto", padding: "16px 14px 40px" } });
-      wrap.appendChild(h("div", { text: "SKYDDSRUMSSPECIALISTEN", style: { fontSize: "10px", letterSpacing: "2px", color: C.amb, fontWeight: "700" } }));
+      wrap.appendChild(h("img", { src: "logo-vit.png", alt: "Skyddsrumsspecialisten", style: { height: "46px", width: "auto", display: "block", marginBottom: "6px" } }));
       wrap.appendChild(h("div", { text: "Fältappar", style: { fontSize: "26px", fontWeight: "800", color: "#f8fafc", margin: "2px 0 4px" } }));
       wrap.appendChild(h("div", { text: "Fyll i uppdraget en gång. Uppgifterna följer med till protokoll, service och egenkontroll.", style: { fontSize: "13px", color: C.mut, lineHeight: "1.4" } }));
       if (msg) wrap.appendChild(h("div", { text: msg, style: { fontSize: "13px", margin: "12px 0 0", color: msg.indexOf("⚠️") === 0 ? "#fca5a5" : "#86efac", lineHeight: "1.4" } }));
