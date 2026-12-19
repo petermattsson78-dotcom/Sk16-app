@@ -34,3 +34,25 @@ window.__lock = function (id, cur, set, label, part) {
   try { localStorage.setItem("skyddsrum-last-v1", JSON.stringify(l)); } catch (e) {}
   set(on ? (v || 1) : null);
 };
+
+/* SK16-felalternativ (undergrupper): lista att bocka i, samt rader i PDF */
+window.__felUI = function (CE, it, upd, C) {
+  var d = window.SK16FEL && it && it.sk16 && window.SK16FEL[it.sk16]; if (!d || !d.length) return null;
+  var fl = it.fl || {}, n = Object.keys(fl).length;
+  function setFl(k) { var nf = Object.assign({}, fl); if (nf[k]) delete nf[k]; else nf[k] = { m: "" }; upd(it.id, { fl: nf }); }
+  var head = CE("button", { onClick: function () { upd(it.id, { fo: !it.fo }); }, style: { width: "100%", textAlign: "left", padding: "8px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: "pointer", border: "1px solid " + (n ? "#ef4444" : C.brd), background: n ? "#ef444422" : "transparent", color: n ? "#fecaca" : "#5b7290" } },
+    "\u26A0\uFE0F Fel enligt SK16 (" + d.length + " alternativ)" + (n ? " \u2013 " + n + " valda" : "") + (it.fo ? "  \u25B2" : "  \u25BC"));
+  var kids = [head];
+  if (it.fo) d.forEach(function (x, i) {
+    var k = i + 1, on = fl[k], code = it.sk16 + "-" + k;
+    kids.push(CE("div", { key: code, style: { marginTop: 5 } },
+      CE("button", { onClick: function () { setFl(k); }, style: { width: "100%", textAlign: "left", padding: "8px 10px", borderRadius: 6, cursor: "pointer", border: "1.5px solid " + (on ? "#ef4444" : C.brd), background: on ? "#ef444422" : "transparent", color: on ? "#fecaca" : "#8aa0bd", fontSize: 12, lineHeight: 1.35, fontFamily: "inherit" } },
+        (on ? "\u2611 " : "\u2610 "), CE("b", null, code), "  ", x[0], on ? CE("div", { style: { fontSize: 11, color: "#94a3b8", marginTop: 3 } }, "\xC5tg\xE4rd: ", x[1]) : null),
+      on ? CE("input", { value: on.m || "", placeholder: "M\xE4ngd (valfritt)", onChange: function (e) { var nf = Object.assign({}, fl); nf[k] = { m: e.target.value }; upd(it.id, { fl: nf }); }, style: { width: "100%", marginTop: 4, background: C.bg, border: "1px solid " + C.brd, borderRadius: 6, color: C.txt, padding: "7px 10px", fontSize: 12, outline: "none" } }) : null));
+  });
+  return CE("div", { style: { padding: "0 12px 8px" } }, kids);
+};
+window.__felPdf = function (it, row) {
+  var d = window.SK16FEL && it && it.sk16 && window.SK16FEL[it.sk16], fl = it && it.fl; if (!d || !fl) return;
+  Object.keys(fl).sort(function (a, b) { return a - b; }).forEach(function (k) { var x = d[k - 1]; if (!x) return; row("Fel " + it.sk16 + "-" + k, x[0]); row("\xC5tg\xE4rdsf\xF6rslag", x[1] + (fl[k].m ? "   M\xE4ngd: " + fl[k].m : "")); });
+};
