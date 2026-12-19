@@ -15,7 +15,7 @@
   var TYPER = [["S7","S7 (1945–50)"],["Askr","Askr (1950–61)"],["NSkr","NSkr (1961–74)"],["TB74","TB74 (1974–78)"],["TB78","TB78 (1978–92)"],["SK","SK (1992–)"]];
   var PARTS = [
     { id: "sk16", dir: "protokoll/", key: "sk16-state-v1", title: "Besiktningsprotokoll", sub: "SK16 – alla 267 kontrollpunkter med felalternativ, förråd, PDF", icon: "📋", col: "#f59e0b",
-      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "agare", "kontakt", "uppdrag", "platser", "typ", "koord"], defaults: function () { return { datum: today() }; } },
+      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "agare", "kund", "kontakt", "uppdrag", "platser", "typ", "koord"], defaults: function () { return { datum: today() }; } },
     { id: "sk16service", dir: "service/", key: "sk16service-state-v1", title: "Serviceprotokoll", sub: "Åtgärder med foto före och efter", icon: "🔧", col: "#22c55e",
       keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag", "typ", "koord"], defaults: function () { return { datum: today() }; } },
     { id: "sk16egen", dir: "egenkontroll/", key: "sk16egen-state-v1", title: "Egenkontroll", sub: "Åtgärdat / kvarstående, signatur, utrustning", icon: "✅", col: "#3b82f6",
