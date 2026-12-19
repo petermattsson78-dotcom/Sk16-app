@@ -10,17 +10,18 @@
     ["adress", "Adress", ""], ["postnr", "Postnummer och ort", ""],
     ["kund", "Kund / beställare", ""], ["agare", "Fastighetsägare", ""],
     ["kontakt", "Kontaktperson & telefon", ""], ["uppdrag", "Uppdrags- / ordernummer / offert", ""],
-    ["platser", "Antal skyddsplatser", ""]
+    ["platser", "Antal skyddsplatser", ""], ["typ", "Skyddsrumstyp", ""], ["koord", "Koordinater (WGS84)", "t.ex. 59.30123, 18.01234"]
   ];
+  var TYPER = [["S7","S7 (1945–50)"],["Askr","Askr (1950–61)"],["NSkr","NSkr (1961–74)"],["TB74","TB74 (1974–78)"],["TB78","TB78 (1978–92)"],["SK","SK (1992–)"]];
   var PARTS = [
     { id: "sk16", dir: "protokoll/", key: "sk16-state-v1", title: "Besiktningsprotokoll", sub: "SK16 – alla 267 kontrollpunkter med felalternativ, förråd, PDF", icon: "📋", col: "#f59e0b",
-      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "agare", "kontakt", "uppdrag", "platser"], defaults: function () { return { datum: today() }; } },
+      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "agare", "kontakt", "uppdrag", "platser", "typ", "koord"], defaults: function () { return { datum: today() }; } },
     { id: "sk16service", dir: "service/", key: "sk16service-state-v1", title: "Serviceprotokoll", sub: "Åtgärder med foto före och efter", icon: "🔧", col: "#22c55e",
-      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag"], defaults: function () { return { datum: today() }; } },
+      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag", "typ", "koord"], defaults: function () { return { datum: today() }; } },
     { id: "sk16egen", dir: "egenkontroll/", key: "sk16egen-state-v1", title: "Egenkontroll", sub: "Åtgärdat / kvarstående, signatur, utrustning", icon: "✅", col: "#3b82f6",
-      keys: ["skyddsrumsnr", "adress", "fastighet", "kund", "kontakt", "uppdrag", "platser"], defaults: function () { return { utfort: today(), samman: today() }; } }
+      keys: ["skyddsrumsnr", "adress", "fastighet", "kund", "kontakt", "uppdrag", "platser", "typ", "koord"], defaults: function () { return { utfort: today(), samman: today() }; } }
     ,{ id: "sk16forsyn", dir: "forsyn/", key: "sk16forsyn-state-v1", title: "Försyn & avvikelser", sub: "Försyn, avvikelserapport med foto, låsta utrymmen", icon: "🔍", col: "#a855f7",
-      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag", "platser"], defaults: function () { return { datum: today() }; } }
+      keys: ["skyddsrumsnr", "fastighet", "adress", "postnr", "kund", "kontakt", "uppdrag", "platser", "typ", "koord"], defaults: function () { return { datum: today() }; } }
   ];
   var partById = {}; PARTS.forEach(function (p) { partById[p.id] = p; });
 
@@ -158,7 +159,7 @@
     return best;
   }
   function pickReg(r) {
-    shared.f.skyddsrumsnr = r[0]; shared.f.fastighet = r[1]; shared.f.platser = String(r[2]); shared.lat = r[3]; shared.lon = r[4]; shared.ts = Date.now(); saveShared(shared);
+    shared.f.skyddsrumsnr = r[0]; shared.f.fastighet = r[1]; shared.f.platser = String(r[2]); shared.lat = r[3]; shared.lon = r[4]; shared.f.koord = r[3].toFixed(5) + ", " + r[4].toFixed(5); shared.ts = Date.now(); saveShared(shared);
     msg = "✅ Hämtade " + r[0] + " – " + r[1] + " (" + r[2] + " platser) ur skyddsrumsregistret. Kontrollera mot verkligheten.";
     render(); window.scrollTo(0, 0);
   }
@@ -231,9 +232,14 @@
       card.appendChild(registerBox());
       var grid = h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" } });
       FIELDS.forEach(function (f) {
-        var full = f[0] === "adress" || f[0] === "uppdrag" || f[0] === "kontakt";
-        var inp = h("input", { type: "text", value: shared.f[f[0]] || "", placeholder: f[2], autocomplete: "off",
-          style: { width: "100%", background: C.bg, border: "1px solid " + C.brd, borderRadius: "6px", color: C.txt, padding: "10px", outline: "none" },
+        var full = f[0] === "adress" || f[0] === "uppdrag" || f[0] === "kontakt" || f[0] === "koord";
+        var istyle = { width: "100%", background: C.bg, border: "1px solid " + C.brd, borderRadius: "6px", color: C.txt, padding: "10px", outline: "none" };
+        var inp;
+        if (f[0] === "typ") {
+          inp = h("select", { style: istyle, onchange: function (e) { shared.f.typ = e.target.value; shared.ts = Date.now(); saveShared(shared); } });
+          [["", "Välj typ…"]].concat(TYPER).forEach(function (t) { var o = h("option", { text: t[1], value: t[0] }); if ((shared.f.typ || "") === t[0]) o.selected = true; inp.appendChild(o); });
+        } else inp =
+          h("input", { type: "text", value: shared.f[f[0]] || "", placeholder: f[2], autocomplete: "off", style: istyle,
           oninput: function (e) { shared.f[f[0]] = e.target.value; shared.ts = Date.now(); saveShared(shared); } });
         grid.appendChild(h("div", { style: { gridColumn: full ? "1 / -1" : "auto" } }, h("div", { text: f[1], style: { fontSize: "10px", color: C.mut, marginBottom: "4px" } }), inp));
       });
