@@ -58,5 +58,5 @@ window.__felUI = function (CE, it, upd, C) {
 window.__felPdf = function (it, row) {
   var d = window.SK16FEL && it && it.sk16 && window.SK16FEL[it.sk16], fl = it && it.fl; if (!d || !fl) return;
   var NEU = /\/(service|egenkontroll)\//.test(location.pathname);
-  Object.keys(fl).sort(function (a, b) { return a - b; }).forEach(function (k) { var x = d[k - 1]; if (!x) return; row(NEU ? "SK16-alternativ " + it.sk16 + "-" + k : "Fel " + it.sk16 + "-" + k, x[0]); row(NEU ? "\xC5tg\xE4rd (SK16)" : "\xC5tg\xE4rdsf\xF6rslag", x[1] + (fl[k].m ? "   M\xE4ngd: " + fl[k].m : "")); });
+  Object.keys(fl).sort(function (a, b) { return a - b; }).forEach(function (k) { var x = d[k - 1]; if (!x) return; NEU ? row("SK16-alt.", it.sk16 + "-" + k + "  " + x[0]) : row("Fel " + it.sk16 + "-" + k, x[0]); row(NEU ? "\xC5tg\xE4rd (SK16)" : "\xC5tg\xE4rdsf\xF6rslag", x[1] + (fl[k].m ? "   M\xE4ngd: " + fl[k].m : "")); });
 };
