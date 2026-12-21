@@ -1,5 +1,5 @@
 // Offline-stöd för hela appen (startsida + alla delar). Höj versionsnumret vid ny version.
-const CACHE = "start-v23";
+const CACHE = "start-v24";
 const PREFIX = "start-";
 const SUB = ["protokoll", "service", "egenkontroll", "forsyn"];
 const SUBFILES = ["", "index.html", "app.js", "kontroller.js", "hem.js", "icon-192.png"];
