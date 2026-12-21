@@ -1,6 +1,6 @@
 // Offline-stöd: allt som behövs läggs i cachen vid första besöket.
 // Höj versionsnumret när du laddar upp en ny version av appen.
-const CACHE = "sk16-v23";
+const CACHE = "sk16-v24";
 const PREFIX = "sk16-v";
 const FILES = ["./", "./index.html", "./app.js", "./kontroller.js", "./hem.js", "../preview.js", "../pdf.worker.js", "./icon-192.png", "./icon-512.png", "../fonts/nunito-latin-400-normal.woff2", "../fonts/nunito-latin-600-normal.woff2", "../fonts/nunito-latin-700-normal.woff2", "../fonts/nunito-latin-800-normal.woff2"];
 
