@@ -320,6 +320,8 @@
       var meta = { id: bid, name: "Före sammanslagning – " + (curName || titleOf(mb.lst)), updated: Date.now(), state: s.state, last: s.last || null, mts: s.mts || null, nPhotos: s.photos.length };
       return putSlot(meta, s.photos);
     }).then(function () {
+      var stt = mb.res.stat;
+      try { origSet.call(LS, CFG.id + "-flash", "✅ Ändringarna från kollegan är inlagda: " + stt.nya + " nya, " + stt.andrade + " ändrade, " + mb.newPhotos.length + " nya foton." + (stt.krockar.length ? " " + stt.krockar.length + " punkt(er) ändrade av er båda – den senaste ändringen gäller." : "")); } catch (e) {}
       return applyAndReload(JSON.stringify(mb.res.state), mb.photos, origGet.call(LS, ACTIVE), mb.lastMerged, mb.res.mts);
     });
   }
@@ -374,67 +376,81 @@
       if (busy) box.appendChild(h("div", { text: busy, style: { color: C.amb, fontSize: "13px", marginBottom: "10px" } }));
       if (msg) box.appendChild(h("div", { text: msg, style: { fontSize: "13px", marginBottom: "10px", lineHeight: "1.4", color: msg.indexOf("⚠️") === 0 ? "#fca5a5" : "#86efac" } }));
 
-      // pågående
-      var curCard = h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderRadius: "10px", padding: "12px", marginBottom: "14px" } });
-      curCard.appendChild(h("div", { text: "PÅGÅENDE KONTROLL", style: { fontSize: "9px", letterSpacing: "1.5px", color: C.mut, marginBottom: "6px" } }));
-      curCard.appendChild(h("div", { text: used ? titleOf(st) : "Tom kontroll (inget ifyllt ännu)", style: { fontSize: "15px", fontWeight: "700", marginBottom: "2px" } }));
-      curCard.appendChild(h("div", { text: cur.photos.length + " foton" + (activeMeta ? " · sparad i listan " + fmt(activeMeta.updated) : " · inte sparad i listan"), style: { fontSize: "12px", color: C.mut, marginBottom: "10px" } }));
+      function sec(t, sub) {
+        var d = h("div", { style: { margin: "20px 0 8px" } }, h("div", { text: t, style: { fontSize: "11px", letterSpacing: "1.5px", color: C.amb, fontWeight: "800" } }));
+        if (sub) d.appendChild(h("div", { text: sub, style: { fontSize: "12px", color: C.mut, marginTop: "3px", lineHeight: "1.4" } }));
+        return d;
+      }
+      function big(title, desc, onclick) {
+        return h("button", { type: "button", onclick: onclick, style: { display: "block", width: "100%", textAlign: "left", background: "#3b325f", color: "#e4e1f0", border: "none", borderRadius: "10px", padding: "12px 14px", marginBottom: "8px", cursor: "pointer", fontFamily: SANS } },
+          h("div", { text: title, style: { fontSize: "14px", fontWeight: "800" } }),
+          h("div", { text: desc, style: { fontSize: "11px", marginTop: "3px", color: "#b3adcd", lineHeight: "1.4", fontWeight: "600" } }));
+      }
       var mergeIn = h("input", { type: "file", accept: ".json,application/json", style: { display: "none" }, onchange: function (e) {
         var f = e.target.files && e.target.files[0]; e.target.value = "";
         if (f) run("Läser in filen…", function () { return prepareMerge(f, cur); });
       } });
-      curCard.appendChild(mergeIn);
-      if (used) {
-        curCard.appendChild(nameInput);
-        curCard.appendChild(h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "8px" } },
-          btn("💾 Spara i listan", function () { run("Sparar…", function () { return saveCurrent(nameInput.value.trim()).then(function (m) { msg = "✅ Sparad som \"" + m.name + "\"."; }); }); }, "pri"),
-          btn("📤 Dela som fil", function () { prepareShare(nameInput.value.trim() || titleOf(st), snapshot); }),
-          btn("🔀 Slå ihop med fil", function () { mergeIn.click(); })));
+      box.appendChild(mergeIn); box.appendChild(fileIn);
+
+      // steg som väntar på svar: förhandsgranskning av sammanslagning och färdig fil, överst
+      if (mergeBox) {
+        var mbx = mergeBox, kr = mbx.res.stat.krockar;
+        var mc = h("div", { style: { background: "#1d1836", border: "2px solid " + C.amb, borderRadius: "10px", padding: "12px", marginBottom: "14px" } });
+        mc.appendChild(h("div", { text: "🔀 Lägg in ändringar från \"" + mbx.name + "\"", style: { fontSize: "15px", fontWeight: "800", color: C.amb, marginBottom: "4px" } }));
+        if (mbx.exported) mc.appendChild(h("div", { text: "Filen skapades " + fmt(Date.parse(mbx.exported)), style: { fontSize: "11px", color: C.mut, marginBottom: "8px" } }));
+        if (mbx.other) mc.appendChild(h("div", { text: "⚠️ Filen gäller " + mbx.rf + " men din kontroll gäller " + mbx.lf + ". Kontrollera att det är rätt fil.", style: { fontSize: "12px", color: "#fca5a5", marginBottom: "8px" } }));
+        [["✚ " + mbx.res.stat.nya + " nya punkter eller rader från kollegan"],
+         ["✎ " + mbx.res.stat.andrade + " ändringar från kollegan ersätter dina"],
+         ["📷 " + mbx.newPhotos.length + " nya foton"],
+         ["⚔️ " + kr.length + " ändrade av er båda – den senaste ändringen gäller"]].forEach(function (t) { mc.appendChild(h("div", { text: t[0], style: { fontSize: "13px", marginBottom: "4px" } })); });
+        if (kr.length) {
+          mc.appendChild(h("div", { text: "Punkter ni båda ändrat:", style: { fontSize: "11px", color: C.mut, margin: "8px 0 4px" } }));
+          kr.slice(0, 25).forEach(function (x) {
+            mc.appendChild(h("div", { text: "• " + labelOfUnit(x.k, x.filen ? mbx.rst : mbx.lst) + " – " + (x.filen ? "kollegans (" + fmt(x.tB) + ") är senare än din (" + fmt(x.tA) + ") och gäller" : "din (" + fmt(x.tA) + ") är senare än kollegans (" + fmt(x.tB) + ") och gäller"), style: { fontSize: "11px", color: "#e4e1f0", marginBottom: "2px", lineHeight: "1.35" } }));
+          });
+          if (kr.length > 25) mc.appendChild(h("div", { text: "… och " + (kr.length - 25) + " till", style: { fontSize: "11px", color: C.mut } }));
+        }
+        mc.appendChild(h("div", { text: "Din kontroll sparas först i listan som \"Före sammanslagning\", så inget går förlorat.", style: { fontSize: "11px", color: C.mut, margin: "10px 0" } }));
+        mc.appendChild(h("div", { style: { display: "flex", gap: "8px" } },
+          btn("✅ Lägg in ändringarna", function () { if (mbx.other && !window.confirm("Filen gäller ett annat skyddsrum. Lägg in ändå?")) return; run("Lägger in…", function () { return applyMerge(); }); }, "pri"),
+          btn("Avbryt", function () { mergeBox = null; msg = ""; render(); })));
+        box.appendChild(mc);
       }
-      curCard.appendChild(h("div", { style: { display: "flex", gap: "8px" } },
+      if (shareBox) {
+        box.appendChild(h("div", { style: { background: "#052e16", border: "2px solid #22c55e", borderRadius: "10px", padding: "12px", marginBottom: "14px" } },
+          h("div", { text: "✅ Filen är klar (" + mb(shareBox.size) + ")", style: { fontSize: "14px", fontWeight: "800", color: "#86efac", marginBottom: "4px" } }),
+          h("div", { text: shareBox.file.name, style: { fontSize: "11px", color: C.mut, marginBottom: "8px", wordBreak: "break-all" } }),
+          h("div", { text: "Tryck nedan och skicka filen via mejl, Teams eller OneDrive.", style: { fontSize: "12px", color: "#bbf7d0", marginBottom: "8px" } }),
+          h("div", { style: { display: "flex", gap: "8px" } }, btn("📤 Skicka / spara filen", doShare, "pri"), btn("Klar", function () { shareBox = null; render(); }))));
+      }
+
+      // 1. den här kontrollen
+      box.appendChild(sec("DEN HÄR KONTROLLEN"));
+      var curCard = h("div", { style: { background: C.card, border: "1px solid " + C.brd, borderRadius: "10px", padding: "12px" } });
+      curCard.appendChild(h("div", { text: used ? titleOf(st) : "Tom kontroll (inget ifyllt ännu)", style: { fontSize: "16px", fontWeight: "800", marginBottom: "2px" } }));
+      curCard.appendChild(h("div", { text: cur.photos.length + " foton · " + (activeMeta ? "sparad på telefonen " + fmt(activeMeta.updated) : "ännu inte sparad på telefonen"), style: { fontSize: "12px", color: C.mut, marginBottom: "10px" } }));
+      if (used) curCard.appendChild(nameInput);
+      curCard.appendChild(h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } },
+        used ? btn("💾 Spara på telefonen", function () { run("Sparar…", function () { return saveCurrent(nameInput.value.trim()).then(function (m) { msg = "✅ Sparad som \"" + m.name + "\"."; }); }); }, "pri") : null,
         btn("➕ Ny kontroll", function () {
           if (used && !window.confirm("Den nuvarande kontrollen sparas först i listan. Starta en ny, tom kontroll?")) return;
           run("Sparar och startar ny…", newControl);
         })));
       box.appendChild(curCard);
 
-      // förhandsgranskning av sammanslagning
-      if (mergeBox) {
-        var mbx = mergeBox, kr = mbx.res.stat.krockar, nFil = mbx.res.stat.nya + mbx.res.stat.andrade;
-        var mc = h("div", { style: { background: "#1d1836", border: "1px solid " + C.amb + "88", borderRadius: "10px", padding: "12px", marginBottom: "14px" } });
-        mc.appendChild(h("div", { text: "🔀 Slå ihop med \"" + mbx.name + "\"", style: { fontSize: "14px", fontWeight: "700", color: C.amb, marginBottom: "6px" } }));
-        if (mbx.exported) mc.appendChild(h("div", { text: "Filen skapades " + fmt(Date.parse(mbx.exported)), style: { fontSize: "11px", color: C.mut, marginBottom: "6px" } }));
-        if (mbx.other) mc.appendChild(h("div", { text: "⚠️ Filen gäller " + mbx.rf + " men din kontroll gäller " + mbx.lf + ". Kontrollera att det är rätt fil.", style: { fontSize: "12px", color: "#fca5a5", marginBottom: "6px" } }));
-        [["✚ Nya från filen: " + mbx.res.stat.nya + " st (punkter/rader som du inte hade)"],
-         ["✎ Ändringar från filen som ersätter dina: " + mbx.res.stat.andrade + " st"],
-         ["📷 Nya foton: " + mbx.newPhotos.length + " st"],
-         ["⚔️ Ändrad av båda efter att kopiorna var lika: " + kr.length + " st – den senast ändrade gäller"]].forEach(function (t) { mc.appendChild(h("div", { text: t[0], style: { fontSize: "12px", marginBottom: "3px" } })); });
-        if (kr.length) {
-          mc.appendChild(h("div", { text: "Krockar (senaste ändring vinner):", style: { fontSize: "11px", color: C.mut, margin: "8px 0 4px" } }));
-          kr.slice(0, 25).forEach(function (x) {
-            mc.appendChild(h("div", { text: "• " + labelOfUnit(x.k, x.filen ? mbx.rst : mbx.lst) + " – " + (x.filen ? "filens version (" + fmt(x.tB) + ") ersätter din (" + fmt(x.tA) + ")" : "din version (" + fmt(x.tA) + ") behålls, filens var äldre (" + fmt(x.tB) + ")"), style: { fontSize: "11px", color: "#e4e1f0", marginBottom: "2px", lineHeight: "1.35" } }));
-          });
-          if (kr.length > 25) mc.appendChild(h("div", { text: "… och " + (kr.length - 25) + " till", style: { fontSize: "11px", color: C.mut } }));
-        }
-        mc.appendChild(h("div", { text: "Din nuvarande kontroll sparas först i listan som \"Före sammanslagning\", så inget går förlorat.", style: { fontSize: "11px", color: C.mut, margin: "8px 0" } }));
-        mc.appendChild(h("div", { style: { display: "flex", gap: "8px" } },
-          btn("✅ Slå ihop", function () { if (mbx.other && !window.confirm("Filen gäller ett annat skyddsrum. Slå ihop ändå?")) return; run("Slår ihop…", function () { return applyMerge(); }); }, "pri"),
-          btn("Avbryt", function () { mergeBox = null; msg = ""; render(); })));
-        box.appendChild(mc);
-      }
+      // 2. samarbete
+      box.appendChild(sec("SAMARBETE – FLERA PÅ SAMMA BESIKTNING", "Dela upp arbetet. Var och en skickar sin fil, och någon lägger in de andras ändringar i sin kontroll."));
+      box.appendChild(big("📤 Skicka min kontroll som fil", "Skapar en fil som du skickar till kollegan (mejl, Teams eller OneDrive).", function () { prepareShare(nameInput.value.trim() || titleOf(st), snapshot); }));
+      box.appendChild(big("🔀 Lägg in kollegas ändringar", "Välj kollegans fil. Kollegans nya punkter och foton läggs in i din kontroll. Ändrar ni samma punkt gäller den senaste ändringen.", function () {
+        if (!used) { msg = "⚠️ Fyll i något i kontrollen först, eller använd \"Hämta in en hel kontroll\" längst ner."; render(); return; }
+        mergeIn.click();
+      }));
 
-      // delningsfil klar
-      if (shareBox) {
-        box.appendChild(h("div", { style: { background: "#052e16", border: "1px solid #22c55e44", borderRadius: "10px", padding: "12px", marginBottom: "14px" } },
-          h("div", { text: "✅ Filen är klar (" + mb(shareBox.size) + ")", style: { fontSize: "13px", color: "#86efac", marginBottom: "4px" } }),
-          h("div", { text: shareBox.file.name, style: { fontSize: "11px", color: C.mut, marginBottom: "8px", wordBreak: "break-all" } }),
-          h("div", { style: { display: "flex", gap: "8px" } }, btn("📤 Dela / spara filen", doShare, "pri"))));
-      }
-
-      // sparade
-      box.appendChild(h("div", { text: "SPARADE KONTROLLER (" + slots.length + ")", style: { fontSize: "9px", letterSpacing: "1.5px", color: C.mut, margin: "4px 0 8px" } }));
-      if (!slots.length) box.appendChild(h("div", { text: "Inga sparade kontroller ännu. Tryck 💾 Spara i listan ovan.", style: { fontSize: "13px", color: C.mut, marginBottom: "12px" } }));
-      slots.forEach(function (s) {
+      // 3. sparade
+      var others = slots.filter(function (x) { return x.id !== active; });
+      box.appendChild(sec("ANDRA SPARADE KONTROLLER (" + others.length + ")", "Kontroller på den här telefonen som du kan öppna och fortsätta på."));
+      if (!others.length) box.appendChild(h("div", { text: "Inga andra sparade kontroller ännu.", style: { fontSize: "13px", color: C.mut, marginBottom: "12px" } }));
+      others.forEach(function (s) {
         var isActive = s.id === active;
         box.appendChild(h("div", { style: { background: C.card, border: "1px solid " + (isActive ? C.amb + "88" : C.brd), borderRadius: "10px", padding: "12px", marginBottom: "8px" } },
           h("div", { text: s.name + (isActive ? "  · pågår nu" : ""), style: { fontSize: "14px", fontWeight: "700", marginBottom: "2px", color: isActive ? C.amb : C.txt } }),
@@ -444,18 +460,16 @@
               if (!window.confirm("Öppna \"" + s.name + "\"? Den pågående kontrollen sparas först i listan.")) return;
               run("Öppnar…", function () { return openSlot(s.id); });
             }, "pri"),
-            btn("📤 Dela", function () { prepareShare(s.name, function () { return getSlot(s.id).then(function (r) { return { state: r.meta.state, photos: r.photos, last: r.meta.last, mts: r.meta.mts }; }); }); }),
+            btn("📤 Skicka", function () { prepareShare(s.name, function () { return getSlot(s.id).then(function (r) { return { state: r.meta.state, photos: r.photos, last: r.meta.last, mts: r.meta.mts }; }); }); }),
             btn("🗑", function () {
               if (!window.confirm("Ta bort \"" + s.name + "\" från listan? Det går inte att ångra.")) return;
               run("Tar bort…", function () { return delSlot(s.id).then(function () { if (origGet.call(LS, ACTIVE) === s.id) origRemove.call(LS, ACTIVE); }); });
             }, "danger"))));
       });
-
-      box.appendChild(h("div", { style: { marginTop: "14px" } }, btn("📥 Öppna kontroll från fil", function () { fileIn.click(); })));
-      box.appendChild(fileIn);
-      box.appendChild(h("div", { text: "Kontrollerna sparas på den här telefonen. Vill du lämna över en kontroll: tryck 📤 Dela, skicka filen (mejl, Teams, OneDrive) och låt kollegan trycka 📥 Öppna kontroll från fil i samma app. Flera tekniker på samma besiktning: dela upp arbetet, låt var och en dela sin kontroll som fil och tryck 🔀 Slå ihop med fil. Vid samma punkt gäller den senast ändrade.", style: { fontSize: "11px", color: C.mut, lineHeight: "1.5", marginTop: "14px" } }));
+      box.appendChild(big("📥 Hämta in en hel kontroll från fil", "Lägger en kollegas kontroll i listan ovan som en egen kontroll. Den slås inte ihop med din.", function () { fileIn.click(); }));
 
       overlay.innerHTML = ""; overlay.appendChild(box);
+      if (mergeBox || shareBox || msg) overlay.scrollTop = 0;
     }).catch(function (e) { overlay.innerHTML = ""; overlay.appendChild(h("div", { text: "Kunde inte läsa lagringen: " + (e && e.message ? e.message : e), style: { color: "#fca5a5", padding: "20px" } })); });
   }
 
@@ -480,6 +494,15 @@
       saveCurrentIfUsed().then(function () { return applyAndReload(JSON.stringify({ fields: p.fields || {} }), [], null); })
         .catch(function () { locked = false; });
     }
+  })();
+
+  (function flash() {
+    var t = origGet.call(LS, CFG.id + "-flash"); if (!t) return; origRemove.call(LS, CFG.id + "-flash");
+    function show() {
+      var d = h("div", { text: t, style: { position: "fixed", left: "12px", right: "12px", top: "calc(12px + env(safe-area-inset-top))", zIndex: "500", background: "#052e16", border: "2px solid #22c55e", color: "#bbf7d0", borderRadius: "10px", padding: "12px 14px", fontSize: "13px", fontWeight: "700", fontFamily: SANS, lineHeight: "1.4" }, onclick: function () { d.remove(); } });
+      document.body.appendChild(d); setTimeout(function () { d.remove(); }, 12000);
+    }
+    if (document.body) show(); else document.addEventListener("DOMContentLoaded", show);
   })();
 
   function addButton() {
