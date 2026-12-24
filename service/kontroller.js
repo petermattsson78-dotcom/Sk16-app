@@ -14,17 +14,127 @@
   // Under byte av kontroll får appens egen autospar inte skriva över det vi lägger in.
   // Låsta utrymmen: varje del och varje kontroll har sin egen lista (appens kod använder nyckeln "skyddsrum-last-v1").
   var LASTKEY = "skyddsrum-last-" + CFG.id;
+  var MTSKEY = CFG.stateKey + "-mts"; // tidpunkt för senaste ändring per punkt/rad (för sammanslagning)
   function mapKey(k) { return k === "skyddsrum-last-v1" ? LASTKEY : k; }
   P.getItem = function (k) { return origGet.call(this, mapKey(k)); };
-  P.setItem = function (k, v) { if (locked && k === CFG.stateKey) return; return origSet.call(this, mapKey(k), v); };
+  P.setItem = function (k, v) {
+    if (k === CFG.stateKey) { if (locked) return; try { stampChanges(v); } catch (e) {} }
+    return origSet.call(this, mapKey(k), v);
+  };
   // "Ny kontroll" i appen (rensa allt) kopplar loss den aktiva sparade kontrollen.
   P.removeItem = function (k) {
-    if (k === CFG.stateKey) { if (locked) return; try { origRemove.call(LS, ACTIVE); origRemove.call(LS, LASTKEY); } catch (e) {} }
+    if (k === CFG.stateKey) { if (locked) return; try { origRemove.call(LS, ACTIVE); origRemove.call(LS, LASTKEY); origRemove.call(LS, MTSKEY); lastUnits = {}; } catch (e) {} }
     return origRemove.call(this, mapKey(k));
   };
 
-  var C = { bg: "#060e1a", card: "#0c1a2e", brd: "#1a3050", amb: "#f59e0b", txt: "#e2e8f0", mut: "#64748b" };
-  var SANS = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+  var C = { bg: "#17132b", card: "#231d40", brd: "#3b325f", amb: "#f59e0b", txt: "#efedf7", mut: "#9c96ba" };
+  var SANS = "Nunito,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+
+
+  // ---------- sammanslagning: enheter, tidsstämplar, regler ----------
+  var lastUnits = null;
+  function stripUi(o) { if (!o || typeof o !== "object" || Array.isArray(o)) return o; var c = {}; Object.keys(o).forEach(function (k) { if (k !== "fo") c[k] = o[k]; }); return c; }
+  function isEmptyV(v) {
+    if (v == null || v === "" || v === false) return true;
+    if (Array.isArray(v)) return v.length === 0;
+    if (typeof v === "object") return Object.keys(v).every(function (k) { return isEmptyV(v[k]); });
+    return false;
+  }
+  // En enhet = det som slås ihop som en helhet: ett fält, en kontrollpunkt, en åtgärdsrad osv.
+  function unitsOf(st) {
+    var U = {}; if (!st) return U;
+    var f = st.fields || {};
+    Object.keys(f).forEach(function (k) { U["fld:" + k] = f[k]; });
+    if (CFG.id === "sk16") {
+      var ids = {};
+      ["st", "at", "notes", "fl", "lk"].forEach(function (m) { Object.keys(st[m] || {}).forEach(function (i) { ids[i] = 1; }); });
+      Object.keys(ids).forEach(function (i) { var o = {}; ["st", "at", "notes", "fl", "lk"].forEach(function (m) { if (st[m] && st[m][i] !== undefined) o[m] = st[m][i]; }); U["p:" + i] = o; });
+      Object.keys(st.fcheck || {}).forEach(function (i) { U["f:" + i] = st.fcheck[i]; });
+    } else if (CFG.id === "sk16forsyn") {
+      Object.keys(st.checks || {}).forEach(function (i) { U["c:" + i] = st.checks[i]; });
+      (st.extra || []).forEach(function (x) { U["x:" + x.id] = stripUi(x); });
+      U["comment"] = st.comment;
+    } else {
+      (st.actions || []).forEach(function (x) { U["a:" + x.id] = stripUi(x); });
+      (st.equip || []).forEach(function (x) { U["e:" + x.id] = stripUi(x); });
+      U["comment"] = st.comment;
+    }
+    return U;
+  }
+  function readMts() { try { return JSON.parse(origGet.call(LS, MTSKEY)) || {}; } catch (e) { return {}; } }
+  function stampChanges(raw) {
+    var st = null; try { st = JSON.parse(raw); } catch (e) { return; }
+    var cur = unitsOf(st), now = Date.now(), mts = readMts(), changed = false;
+    if (lastUnits === null) { var o = null; try { o = JSON.parse(origGet.call(LS, CFG.stateKey)); } catch (e) {} lastUnits = {}; var ou = unitsOf(o); Object.keys(ou).forEach(function (k) { lastUnits[k] = JSON.stringify(ou[k]); }); }
+    var seen = {};
+    Object.keys(cur).forEach(function (k) {
+      var j = JSON.stringify(cur[k]); seen[k] = 1;
+      if (lastUnits[k] !== j) {
+        if (!(lastUnits[k] === undefined && isEmptyV(cur[k]))) { mts[k] = { t: now }; changed = true; }
+        lastUnits[k] = j;
+      }
+    });
+    Object.keys(lastUnits).forEach(function (k) {
+      if (!seen[k]) { if (!isEmptyV(JSON.parse(lastUnits[k]))) { mts[k] = { t: now, d: 1 }; changed = true; } delete lastUnits[k]; }
+    });
+    if (changed) origSet.call(LS, MTSKEY, JSON.stringify(mts));
+  }
+
+  function labelOfUnit(k, st) {
+    var t = k.slice(0, k.indexOf(":")), id = k.slice(k.indexOf(":") + 1), L = null;
+    if (t === "fld") return "Uppgift: " + id;
+    if (t === "p") return "Punkt " + id;
+    if (t === "f") return "Förråd " + id;
+    if (t === "c") return "Försynspunkt " + id;
+    if (k === "comment") return "Kommentar";
+    var arr = t === "a" ? st.actions : t === "e" ? st.equip : t === "x" ? st.extra : null;
+    (arr || []).forEach(function (x) { if (x.id === id) L = x.label || x.place || ""; });
+    return (t === "e" ? "Utrustning: " : t === "x" ? "Avvikelse: " : "Rad: ") + String(L || id).slice(0, 60);
+  }
+  function applyUnit(st, k, v) { // skriv in enheten k (v === undefined: ta bort)
+    var t = k.slice(0, k.indexOf(":")), id = k.slice(k.indexOf(":") + 1);
+    function setMap(m, key, val) { st[m] = st[m] || {}; if (val === undefined) delete st[m][key]; else st[m][key] = val; }
+    function setArr(a, val) {
+      st[a] = st[a] || []; var i = -1; st[a].forEach(function (x, n) { if (x.id === id) i = n; });
+      if (val === undefined) { if (i >= 0) st[a].splice(i, 1); }
+      else if (i >= 0) { var fo = st[a][i].fo; st[a][i] = JSON.parse(JSON.stringify(val)); if (fo !== undefined) st[a][i].fo = fo; }
+      else st[a].unshift(JSON.parse(JSON.stringify(val)));
+    }
+    if (k === "comment") { st.comment = v == null ? "" : v; return; }
+    if (t === "fld") { st.fields = st.fields || {}; if (v === undefined) delete st.fields[id]; else st.fields[id] = v; }
+    else if (t === "p") { ["st", "at", "notes", "fl", "lk"].forEach(function (m) { setMap(m, id, v && v[m] !== undefined ? v[m] : undefined); }); }
+    else if (t === "f") setMap("fcheck", id, v);
+    else if (t === "c") setMap("checks", id, v);
+    else if (t === "a") setArr("actions", v);
+    else if (t === "e") setArr("equip", v);
+    else if (t === "x") setArr("extra", v);
+  }
+  // Slår ihop två kontroller. Samma enhet ändrad på båda sidor: den senast ändrade gäller (lika: din egen).
+  function mergeStates(loc, rem) { // { st, mts, ts }
+    var out = JSON.parse(JSON.stringify(loc.st || {})), mts = {}, A = unitsOf(loc.st), B = unitsOf(rem.st), keys = {}, stat = { nya: 0, andrade: 0, krockar: [] };
+    Object.keys(A).concat(Object.keys(B)).concat(Object.keys(loc.mts || {})).concat(Object.keys(rem.mts || {})).forEach(function (k) { if (k !== "__sync") keys[k] = 1; });
+    var sync = Math.max((loc.mts && loc.mts.__sync && loc.mts.__sync.t) || 0, (rem.mts && rem.mts.__sync && rem.mts.__sync.t) || 0); // då kopiorna senast var lika
+    function ts(side, k, empty) { var m = side.mts && side.mts[k]; return m ? m.t : (empty ? 0 : (side.ts || 0)); }
+    Object.keys(keys).forEach(function (k) {
+      var a = A[k], b = B[k], ae = isEmptyV(a), be = isEmptyV(b), la = loc.mts && loc.mts[k], lb = rem.mts && rem.mts[k];
+      if (ae && be) { if (la || lb) mts[k] = (la && (!lb || la.t >= lb.t)) ? la : lb; return; }
+      if (JSON.stringify(a) === JSON.stringify(b)) { mts[k] = (la && (!lb || la.t >= lb.t)) ? la : lb || la; return; }
+      var ta = ts(loc, k, ae), tb = ts(rem, k, be), takeRem;
+      if (ae) takeRem = !(la && ta > tb);                 // jag har tömt/tagit bort senare än filens ändring?
+      else if (be) takeRem = !!(lb && tb > ta);           // filen har tömt/tagit bort senare än min ändring?
+      else { takeRem = tb > ta; if (ta > sync && tb > sync) stat.krockar.push({ k: k, filen: takeRem, tA: ta, tB: tb }); }
+      if (takeRem) { applyUnit(out, k, be ? undefined : B[k]); mts[k] = lb || { t: tb }; if (ae) stat.nya++; else stat.andrade++; }
+      else mts[k] = la || { t: ta };
+    });
+    out.ts = Date.now(); mts.__sync = { t: out.ts };
+    return { state: out, mts: mts, stat: stat };
+  }
+  function mergeLast(a, b) { // låsta utrymmen: union, samma punkt/id → senaste
+    var la = [], lb = []; try { la = JSON.parse(a) || []; } catch (e) {} try { lb = JSON.parse(b) || []; } catch (e) {}
+    var by = {}; la.concat(lb).forEach(function (x) { var key = x.src || x.id; var o = by[key]; if (!o || (x.ts || 0) > (o.ts || 0)) by[key] = x; });
+    var res = Object.keys(by).map(function (k) { return by[k]; });
+    return res.length ? JSON.stringify(res) : null;
+  }
 
   // ---------- lagring ----------
   function idb(name, stores) {
@@ -99,7 +209,7 @@
   // ---------- åtgärder ----------
   function snapshot() { // nuvarande kontroll som { state, photos }
     flush();
-    return getPhotos().then(function (photos) { return { state: origGet.call(LS, CFG.stateKey), photos: photos, last: origGet.call(LS, LASTKEY) }; });
+    return getPhotos().then(function (photos) { return { state: origGet.call(LS, CFG.stateKey), photos: photos, last: origGet.call(LS, LASTKEY), mts: origGet.call(LS, MTSKEY) }; });
   }
   function nonEmpty(s) {
     var st = null; try { st = s.state ? JSON.parse(s.state) : null; } catch (e) {}
@@ -110,7 +220,7 @@
       if (!s.state) throw new Error("Det finns ingen pågående kontroll att spara.");
       var id = origGet.call(LS, ACTIVE) || uid();
       var st = JSON.parse(s.state);
-      var meta = { id: id, name: name || titleOf(st), updated: Date.now(), state: s.state, last: s.last || null, nPhotos: s.photos.length };
+      var meta = { id: id, name: name || titleOf(st), updated: Date.now(), state: s.state, last: s.last || null, mts: s.mts || null, nPhotos: s.photos.length };
       return putSlot(meta, s.photos).then(function () { origSet.call(LS, ACTIVE, id); return meta; });
     });
   }
@@ -121,16 +231,17 @@
       var st = JSON.parse(s.state);
       return getSlot(id).then(function (old) {
         var name = (old.meta && old.meta.name) || titleOf(st);
-        var meta = { id: id, name: name, updated: Date.now(), state: s.state, last: s.last || null, nPhotos: s.photos.length };
+        var meta = { id: id, name: name, updated: Date.now(), state: s.state, last: s.last || null, mts: s.mts || null, nPhotos: s.photos.length };
         return putSlot(meta, s.photos).then(function () { return meta; });
       });
     });
   }
-  function applyAndReload(state, photos, activeId, last) {
+  function applyAndReload(state, photos, activeId, last, mts) {
     locked = true;
     return setPhotos(photos).then(function () {
       if (state) origSet.call(LS, CFG.stateKey, state); else origRemove.call(LS, CFG.stateKey);
       if (last) origSet.call(LS, LASTKEY, last); else origRemove.call(LS, LASTKEY);
+      if (mts) origSet.call(LS, MTSKEY, typeof mts === "string" ? mts : JSON.stringify(mts)); else origRemove.call(LS, MTSKEY);
       if (activeId) origSet.call(LS, ACTIVE, activeId); else origRemove.call(LS, ACTIVE);
       location.reload();
     });
@@ -138,23 +249,27 @@
   function openSlot(id) {
     return saveCurrentIfUsed().then(function () { return getSlot(id); }).then(function (r) {
       if (!r.meta) throw new Error("Kontrollen hittades inte.");
-      return applyAndReload(r.meta.state, r.photos, id, r.meta.last);
+      return applyAndReload(r.meta.state, r.photos, id, r.meta.last, r.meta.mts);
     });
   }
   function newControl() {
     return saveCurrentIfUsed().then(function () { return applyAndReload(null, [], null); });
   }
-  function buildFile(name, state, photos, last) {
-    var obj = { format: "kontroll", app: CFG.id, v: 1, name: name, exported: new Date().toISOString(), state: state, last: last || null, photos: photos };
+  function buildFile(name, state, photos, last, mts) {
+    var obj = { format: "kontroll", app: CFG.id, v: 1, name: name, exported: new Date().toISOString(), state: state, last: last || null, mts: mts || null, photos: photos };
     var blob = new Blob([JSON.stringify(obj)], { type: "application/json" });
     return { blob: blob, name: safeName(name) + ".json" };
+  }
+  function importMts(o) { // en importerad fil är utgångspunkt: markera när kopiorna var lika
+    var m = {}; try { m = o.mts ? (typeof o.mts === "string" ? JSON.parse(o.mts) : o.mts) : {}; } catch (e) {}
+    m.__sync = { t: Date.parse(o.exported) || Date.now() }; return JSON.stringify(m);
   }
   function importFile(file) {
     return file.text().then(function (txt) {
       var o; try { o = JSON.parse(txt); } catch (e) { throw new Error("Filen kunde inte läsas. Är det en kontrollfil?"); }
       if (!o || o.format !== "kontroll") throw new Error("Det här är inte en kontrollfil från någon av apparna.");
       if (o.app !== CFG.id) throw new Error("Filen kommer från en annan app (" + o.app + "). Öppna den i rätt app.");
-      var meta = { id: uid(), name: o.name || "Importerad kontroll", updated: Date.now(), state: o.state, last: o.last || null, nPhotos: (o.photos || []).length };
+      var meta = { id: uid(), name: o.name || "Importerad kontroll", updated: Date.now(), state: o.state, last: o.last || null, mts: importMts(o), nPhotos: (o.photos || []).length };
       return putSlot(meta, o.photos || []).then(function () { return meta; });
     });
   }
@@ -172,14 +287,44 @@
     return el;
   }
   function btn(text, onclick, kind) {
-    var bg = kind === "pri" ? C.amb : kind === "danger" ? "transparent" : "#1a3050";
-    var col = kind === "pri" ? C.bg : kind === "danger" ? "#ef4444" : "#cbd5e1";
+    var bg = kind === "pri" ? C.amb : kind === "danger" ? "transparent" : "#3b325f";
+    var col = kind === "pri" ? C.bg : kind === "danger" ? "#ef4444" : "#e4e1f0";
     return h("button", { text: text, onclick: onclick, type: "button", style: { background: bg, color: col, border: kind === "danger" ? "1px solid #ef444455" : "none", borderRadius: "8px", padding: "11px 12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: SANS, flex: "1 1 auto" } });
   }
 
-  var overlay = null, msg = "", shareBox = null, busy = "";
+  var overlay = null, msg = "", shareBox = null, busy = "", mergeBox = null;
 
-  function close() { if (overlay) { overlay.remove(); overlay = null; } shareBox = null; msg = ""; }
+  // Förhandsgranska sammanslagning med en kontrollfil från en kollega
+  function prepareMerge(file, cur) {
+    return file.text().then(function (txt) {
+      var o; try { o = JSON.parse(txt); } catch (e) { throw new Error("Filen kunde inte läsas. Är det en kontrollfil?"); }
+      if (!o || o.format !== "kontroll") throw new Error("Det här är inte en kontrollfil från någon av apparna.");
+      if (o.app !== CFG.id) throw new Error("Filen kommer från en annan del (" + o.app + "). Slå ihop i samma del som filen kommer från.");
+      var rst = null; try { rst = o.state ? JSON.parse(o.state) : null; } catch (e) {}
+      var lst = null; try { lst = cur.state ? JSON.parse(cur.state) : null; } catch (e) {}
+      if (!rst) throw new Error("Filen innehåller ingen kontroll.");
+      var rmts = null; if (o.mts) { try { rmts = typeof o.mts === "string" ? JSON.parse(o.mts) : o.mts; } catch (e) {} }
+      var lmts = null; try { lmts = cur.mts ? JSON.parse(cur.mts) : null; } catch (e) {}
+      var res = mergeStates({ st: lst, mts: lmts, ts: (lst && lst.ts) || 0 }, { st: rst, mts: rmts, ts: rst.ts || 0 });
+      var have = {}; cur.photos.forEach(function (ph) { have[ph.pid] = 1; });
+      var newPh = (o.photos || []).filter(function (ph) { return !have[ph.pid]; });
+      var lf = (lst && lst.fields && lst.fields.skyddsrumsnr) || "", rf = (rst.fields && rst.fields.skyddsrumsnr) || "";
+      var norm = function (x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
+      mergeBox = { name: o.name || "kontrollen", exported: o.exported, res: res, newPhotos: newPh, lastMerged: mergeLast(cur.last, o.last), lst: lst, rst: rst, other: !!(lf && rf && norm(lf) !== norm(rf)), lf: lf, rf: rf, photos: cur.photos.concat(newPh) };
+    });
+  }
+  function applyMerge(curName) {
+    var mb = mergeBox;
+    return saveCurrentIfUsed().then(function () { return snapshot(); }).then(function (s) {
+      var bid = uid();
+      var meta = { id: bid, name: "Före sammanslagning – " + (curName || titleOf(mb.lst)), updated: Date.now(), state: s.state, last: s.last || null, mts: s.mts || null, nPhotos: s.photos.length };
+      return putSlot(meta, s.photos);
+    }).then(function () {
+      return applyAndReload(JSON.stringify(mb.res.state), mb.photos, origGet.call(LS, ACTIVE), mb.lastMerged, mb.res.mts);
+    });
+  }
+
+  function close() { if (overlay) { overlay.remove(); overlay = null; } shareBox = null; mergeBox = null; msg = ""; }
 
   function run(label, fn) {
     busy = label; msg = ""; render();
@@ -189,7 +334,7 @@
   function prepareShare(title, getter) {
     run("Förbereder fil…", function () {
       return getter().then(function (d) {
-        var f = buildFile(title, d.state, d.photos, d.last);
+        var f = buildFile(title, d.state, d.photos, d.last, d.mts);
         shareBox = { file: f, size: f.blob.size };
       });
     });
@@ -234,11 +379,17 @@
       curCard.appendChild(h("div", { text: "PÅGÅENDE KONTROLL", style: { fontSize: "9px", letterSpacing: "1.5px", color: C.mut, marginBottom: "6px" } }));
       curCard.appendChild(h("div", { text: used ? titleOf(st) : "Tom kontroll (inget ifyllt ännu)", style: { fontSize: "15px", fontWeight: "700", marginBottom: "2px" } }));
       curCard.appendChild(h("div", { text: cur.photos.length + " foton" + (activeMeta ? " · sparad i listan " + fmt(activeMeta.updated) : " · inte sparad i listan"), style: { fontSize: "12px", color: C.mut, marginBottom: "10px" } }));
+      var mergeIn = h("input", { type: "file", accept: ".json,application/json", style: { display: "none" }, onchange: function (e) {
+        var f = e.target.files && e.target.files[0]; e.target.value = "";
+        if (f) run("Läser in filen…", function () { return prepareMerge(f, cur); });
+      } });
+      curCard.appendChild(mergeIn);
       if (used) {
         curCard.appendChild(nameInput);
         curCard.appendChild(h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "8px" } },
           btn("💾 Spara i listan", function () { run("Sparar…", function () { return saveCurrent(nameInput.value.trim()).then(function (m) { msg = "✅ Sparad som \"" + m.name + "\"."; }); }); }, "pri"),
-          btn("📤 Dela som fil", function () { prepareShare(nameInput.value.trim() || titleOf(st), snapshot); })));
+          btn("📤 Dela som fil", function () { prepareShare(nameInput.value.trim() || titleOf(st), snapshot); }),
+          btn("🔀 Slå ihop med fil", function () { mergeIn.click(); })));
       }
       curCard.appendChild(h("div", { style: { display: "flex", gap: "8px" } },
         btn("➕ Ny kontroll", function () {
@@ -246,6 +397,31 @@
           run("Sparar och startar ny…", newControl);
         })));
       box.appendChild(curCard);
+
+      // förhandsgranskning av sammanslagning
+      if (mergeBox) {
+        var mbx = mergeBox, kr = mbx.res.stat.krockar, nFil = mbx.res.stat.nya + mbx.res.stat.andrade;
+        var mc = h("div", { style: { background: "#1d1836", border: "1px solid " + C.amb + "88", borderRadius: "10px", padding: "12px", marginBottom: "14px" } });
+        mc.appendChild(h("div", { text: "🔀 Slå ihop med \"" + mbx.name + "\"", style: { fontSize: "14px", fontWeight: "700", color: C.amb, marginBottom: "6px" } }));
+        if (mbx.exported) mc.appendChild(h("div", { text: "Filen skapades " + fmt(Date.parse(mbx.exported)), style: { fontSize: "11px", color: C.mut, marginBottom: "6px" } }));
+        if (mbx.other) mc.appendChild(h("div", { text: "⚠️ Filen gäller " + mbx.rf + " men din kontroll gäller " + mbx.lf + ". Kontrollera att det är rätt fil.", style: { fontSize: "12px", color: "#fca5a5", marginBottom: "6px" } }));
+        [["✚ Nya från filen: " + mbx.res.stat.nya + " st (punkter/rader som du inte hade)"],
+         ["✎ Ändringar från filen som ersätter dina: " + mbx.res.stat.andrade + " st"],
+         ["📷 Nya foton: " + mbx.newPhotos.length + " st"],
+         ["⚔️ Ändrad av båda efter att kopiorna var lika: " + kr.length + " st – den senast ändrade gäller"]].forEach(function (t) { mc.appendChild(h("div", { text: t[0], style: { fontSize: "12px", marginBottom: "3px" } })); });
+        if (kr.length) {
+          mc.appendChild(h("div", { text: "Krockar (senaste ändring vinner):", style: { fontSize: "11px", color: C.mut, margin: "8px 0 4px" } }));
+          kr.slice(0, 25).forEach(function (x) {
+            mc.appendChild(h("div", { text: "• " + labelOfUnit(x.k, x.filen ? mbx.rst : mbx.lst) + " – " + (x.filen ? "filens version (" + fmt(x.tB) + ") ersätter din (" + fmt(x.tA) + ")" : "din version (" + fmt(x.tA) + ") behålls, filens var äldre (" + fmt(x.tB) + ")"), style: { fontSize: "11px", color: "#e4e1f0", marginBottom: "2px", lineHeight: "1.35" } }));
+          });
+          if (kr.length > 25) mc.appendChild(h("div", { text: "… och " + (kr.length - 25) + " till", style: { fontSize: "11px", color: C.mut } }));
+        }
+        mc.appendChild(h("div", { text: "Din nuvarande kontroll sparas först i listan som \"Före sammanslagning\", så inget går förlorat.", style: { fontSize: "11px", color: C.mut, margin: "8px 0" } }));
+        mc.appendChild(h("div", { style: { display: "flex", gap: "8px" } },
+          btn("✅ Slå ihop", function () { if (mbx.other && !window.confirm("Filen gäller ett annat skyddsrum. Slå ihop ändå?")) return; run("Slår ihop…", function () { return applyMerge(); }); }, "pri"),
+          btn("Avbryt", function () { mergeBox = null; msg = ""; render(); })));
+        box.appendChild(mc);
+      }
 
       // delningsfil klar
       if (shareBox) {
@@ -268,7 +444,7 @@
               if (!window.confirm("Öppna \"" + s.name + "\"? Den pågående kontrollen sparas först i listan.")) return;
               run("Öppnar…", function () { return openSlot(s.id); });
             }, "pri"),
-            btn("📤 Dela", function () { prepareShare(s.name, function () { return getSlot(s.id).then(function (r) { return { state: r.meta.state, photos: r.photos }; }); }); }),
+            btn("📤 Dela", function () { prepareShare(s.name, function () { return getSlot(s.id).then(function (r) { return { state: r.meta.state, photos: r.photos, last: r.meta.last, mts: r.meta.mts }; }); }); }),
             btn("🗑", function () {
               if (!window.confirm("Ta bort \"" + s.name + "\" från listan? Det går inte att ångra.")) return;
               run("Tar bort…", function () { return delSlot(s.id).then(function () { if (origGet.call(LS, ACTIVE) === s.id) origRemove.call(LS, ACTIVE); }); });
@@ -277,7 +453,7 @@
 
       box.appendChild(h("div", { style: { marginTop: "14px" } }, btn("📥 Öppna kontroll från fil", function () { fileIn.click(); })));
       box.appendChild(fileIn);
-      box.appendChild(h("div", { text: "Kontrollerna sparas på den här telefonen. Vill du lämna över en kontroll: tryck 📤 Dela, skicka filen (mejl, Teams, OneDrive) och låt kollegan trycka 📥 Öppna kontroll från fil i samma app. Arbeta bara en person åt gången i samma kontroll.", style: { fontSize: "11px", color: C.mut, lineHeight: "1.5", marginTop: "14px" } }));
+      box.appendChild(h("div", { text: "Kontrollerna sparas på den här telefonen. Vill du lämna över en kontroll: tryck 📤 Dela, skicka filen (mejl, Teams, OneDrive) och låt kollegan trycka 📥 Öppna kontroll från fil i samma app. Flera tekniker på samma besiktning: dela upp arbetet, låt var och en dela sin kontroll som fil och tryck 🔀 Slå ihop med fil. Vid samma punkt gäller den senast ändrade.", style: { fontSize: "11px", color: C.mut, lineHeight: "1.5", marginTop: "14px" } }));
 
       overlay.innerHTML = ""; overlay.appendChild(box);
     }).catch(function (e) { overlay.innerHTML = ""; overlay.appendChild(h("div", { text: "Kunde inte läsa lagringen: " + (e && e.message ? e.message : e), style: { color: "#fca5a5", padding: "20px" } })); });
